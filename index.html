@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dos Caminos</title>
+<meta name="claude:search" content="Juego arcade bíblico en español para navegador y celular. Plataformas en pixel art: se corre y salta por un mapa continuo, se responden preguntas bíblicas para abrir cada puerta y se esquivan fosos y fuego. Tres niveles, vidas y puntaje.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light dark;--bg:#f3efe0;--ink:#1d1b38}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16152b;--ink:#f3efe0}}
+:root[data-theme=dark]{--bg:#16152b;--ink:#f3efe0}
+*{box-sizing:inherit}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:700 15px/1.3 ui-monospace,monospace;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+main{height:100%;max-width:460px;margin:auto;display:flex;flex-direction:column;gap:6px;padding:8px}
+header,.a,.k{display:flex;justify-content:space-between;gap:8px}
+#q{margin:0;min-height:2.6em;text-align:center;font-size:1.05rem}
+canvas{width:100%;flex:1;min-height:0;object-fit:contain;image-rendering:pixelated}
+.a span{flex:1;padding:6px;border:3px solid;text-align:center}
+#w{position:relative;flex:1;min-height:0;display:flex}
+#m{position:absolute;inset:8px;margin:auto;height:fit-content;max-height:95%;overflow:auto;background:var(--bg);border:4px solid var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px;text-align:center}
+#m button{font-size:1rem;padding:10px}
+button{font:700 1.5rem ui-monospace,monospace;touch-action:none;padding:14px 0;border:3px solid #1d1b38;background:#ffc53d;color:#1d1b38;box-shadow:0 4px #1d1b38}
+.k button{flex:1}#j{flex:1.6;background:#ff7a59}button:active{transform:translateY(3px);box-shadow:none}
+#go{background:#5fcd6a}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><span id="v"></span><span id="p"></span></header>
+<p id="q" aria-live="polite">Avanza, salta y contesta en cada puerta.</p>
+<div id="w"><canvas id="c" width="240" height="220" aria-label="Juego de plataformas"></canvas>
+<div id="m" hidden><b id="t"></b><span id="n"></span><button></button><button></button><button></button></div></div>
+<button id="go">Empezar</button>
+<div class="k"><button id="l" aria-label="Izquierda">◀</button><button id="r" aria-label="Derecha">▶</button><button id="j">Saltar</button></div>
+</main>
+<script>
+// [pregunta, correcta, mala, mala] de menor a mayor dificultad
+const Q=[
+["¿Quién construyó el arca?","Noé","Moisés","Abraham"],
+["¿Quién venció a Goliat?","David","Saúl","Sansón"],
+["¿Dónde nació Jesús?","Belén","Nazaret","Jerusalén"],
+["¿A quién tragó un gran pez?","Jonás","Pedro","Elías"],
+["¿Quién interpretó los sueños del faraón?","José","Daniel","Aarón"],
+["¿Quién sucedió a Moisés?","Josué","Caleb","Gedeón"],
+["¿Quién subió al cielo en un torbellino?","Elías","Eliseo","Isaías"],
+["¿Cuál fue el primer milagro de Jesús en Juan?","Agua en vino","Sanar a un ciego","Calmar el mar"],
+["¿Con cuántos hombres venció Gedeón a Madián?","300","3000","120"],
+["¿Quién reemplazó a Judas como apóstol?","Matías","Bernabé","Silas"],
+["¿Qué rey vio la escritura en la pared?","Belsasar","Nabucodonosor","Darío"],
+["¿Quién se quedó dormido y cayó de una ventana?","Eutico","Tíquico","Onésimo"]];
+const Z=[["#7ec8f0","#3f9b4f"],["#f4a261","#c99a52"],["#1f2451","#55506e"]],S=360,END=Q.length*S;
+const $=id=>document.getElementById(id),x=$('c').getContext('2d'),K={l:0,r:0,j:0},O=[...$('m').querySelectorAll('button')];
+let v=3,pts=0,i=0,on=false,ask=false,time=0,inv=0,clock=0,drop=0,fires=[],cam=0,h={x:10,y:170,vy:0,d:1};
+const lv=a=>Math.min(2,Math.max(0,a/4|0));
+const R=(c,a,b,w,d)=>{x.fillStyle=c;x.fillRect(Math.round(a),Math.round(b),w,d)};
+const txt=(s,a,b)=>{x.fillStyle='#fff';x.font='bold 12px monospace';x.fillText(s,a,b)};
+const hud=()=>{$('v').textContent='❤️'.repeat(v);$('p').textContent='Nivel '+(lv(i)+1)+' · '+pts+' pts'};
+const pit=n=>[n*S+110,22+lv(n)*7];
+function back(){h.x=Math.max(10,i*S-8);h.y=170;h.vy=0;inv=2;fires=[]}
+function over(win){on=false;ask=false;$('m').hidden=true;$('go').hidden=false;$('go').textContent='Jugar de nuevo';$('q').textContent=(win?'¡Completaste el mapa! ':'Fin del camino. ')+pts+' puntos'}
+function hurt(reset){v--;inv=1.5;hud();if(v<=0)over();else if(reset)back();else h.vy=-140}
+function open(){ask=true;K.l=K.r=K.j=0;time=[15,12,10][lv(i)];const q=Q[i];$('t').textContent=q[0];
+const o=q.slice(1).sort(()=>Math.random()-.5);O.forEach((b,k)=>{b.textContent=o[k];b.disabled=false;b.onclick=()=>{
+if(o[k]===q[1]){pts+=100*(lv(i)+1)+Math.ceil(time)*5;i++;ask=false;$('m').hidden=true;inv=1;$('q').textContent=lv(i)>lv(i-1)?'¡Subes de nivel!':'¡Correcto! Sigue.';hud()}
+else{b.disabled=true;hurt()}}});$('m').hidden=false}
+$('go').onclick=()=>{v=3;pts=0;i=0;on=true;ask=false;clock=0;$('go').hidden=true;$('q').textContent='Avanza hasta la primera puerta.';back();hud()};
+for(const k in K){const b=$(k),set=n=>e=>{e.preventDefault();K[k]=n};b.onpointerdown=set(1);b.onpointerup=b.onpointercancel=b.onpointerleave=set(0);b.oncontextmenu=e=>e.preventDefault()}
+const M={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'j',' ':'j'};
+for(const [ev,n] of [['keydown',1],['keyup',0]])addEventListener(ev,e=>{if(M[e.key]){e.preventDefault();K[M[e.key]]=n}});
+const flame=(a,b,n)=>{const f=(n/90|0)%2*3;R('#e63946',a,b+4,14,8);R('#ff8c1a',a+2,b+f,10,10);R('#ffe066',a+5,b+5,4,6)};
+function scene(n,a){const t=n%4;
+if(t===0){R('#7a4a25',a+40,140,10,50);R('#2e7d32',a+22,105,46,40)}
+if(t===1)for(let k=0;k<6;k++)R('#b5651d',a+30+k*6,180-k*14,70-k*12,14);
+if(t===2){R('#d9cbb0',a+30,130,30,60);R('#d9cbb0',a+62,150,30,40);R('#4a3b2a',a+40,165,9,25)}
+if(t===3){R('#fff',a+30,60,50,14);R('#fff',a+40,52,28,8)}}
+let last=0;
+function loop(n){const dt=Math.min((n-last)/1000,.033);last=n;
+if(on&&ask){time-=dt;$('n').textContent='⏱ '+Math.max(0,Math.ceil(time));if(time<=0){time=8;hurt()}}
+else if(on){inv-=dt;clock+=dt;const L=lv(i),dx=K.r-K.l;if(dx)h.d=dx;
+h.x=Math.max(0,h.x+dx*75*dt);if(i<Q.length)h.x=Math.min(h.x,i*S+326);
+const [p,w]=pit(h.x/S|0),hole=h.x+6>p&&h.x+6<p+w;
+if(K.j&&h.y===170&&!hole)h.vy=-210;h.vy+=520*dt;h.y+=h.vy*dt;
+if(!hole&&h.y>=170&&h.y<178){h.y=170;h.vy=0}
+if(h.y>215)hurt(true);
+if(on&&i<Q.length&&h.x>=i*S+326&&h.y===170)open();
+if(L===2){drop-=dt;if(drop<=0){drop=1.1;fires.push({x:h.x+Math.random()*100-30,y:-14})}}
+fires.forEach(f=>f.y+=85*dt);fires=fires.filter(f=>f.y<190);
+const k=h.x/S|0,e=k*S+260+Math.sin(clock*(1+lv(k)*.6))*35,hit=(a,b)=>Math.abs(a-h.x)<11&&Math.abs(b-h.y-6)<14;
+if(on&&!ask&&inv<=0&&k<Q.length&&(hit(k*S+200,178)||hit(e,178)||fires.some(f=>hit(f.x,f.y))))hurt();
+if(on&&h.x>END+80){pts+=v*200;hud();over(true)}}
+cam=Math.max(0,h.x-90);const z=Z[lv(cam/S|0)];R(z[0],0,0,240,220);
+for(let k=cam/S|0;k<=(cam+240)/S;k++){const a=k*S-cam;scene(k,a);R(z[1],a,190,S,30);
+if(k<Q.length){const [p,w]=pit(k);R('#160c14',p-cam,190,w,30);flame(a+200,178,n);
+flame(a+260+Math.sin(clock*(1+lv(k)*.6))*35,178,n);
+if(k>=i){R('#3a2313',a+340,100,14,90);R('#ffe066',a+343,135,8,12);txt(k+1,a+342,96)}}
+if(k===Q.length){R('#eee',a+80,110,4,80);R('#e63946',a+84,110,28,18)}}
+fires.forEach(f=>flame(f.x-cam,f.y,n));
+if(!(inv>0&&(n/80|0)%2)){const a=h.x-cam,b=h.y,s=(K.l||K.r)&&(n/100|0)%2?2:0;
+R('#5a3218',a+1,b,10,4);R('#f2c08d',a+2,b+4,8,6);R('#000',a+(h.d>0?7:3),b+5,2,2);R('#d1495b',a,b+10,12,7);R('#ffe066',a,b+13,12,2);R('#2b4c7e',a+1-s/2,b+17,4,3);R('#2b4c7e',a+7+s/2,b+17,4,3)}
+requestAnimationFrame(loop)}
+hud();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
